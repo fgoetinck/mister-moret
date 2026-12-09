@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using MisterMoret.Results;
@@ -16,6 +17,8 @@ namespace MisterMoret.Http;
 /// HTTP responses to <see cref="HttpResult{T}"/> or <see cref="HttpResult"/> values.
 /// </summary>
 /// <remarks>
+/// Request and response bodies are serialized with <see cref="Configuration.ApiClientOptions.JsonSerializerOptions"/>
+/// of the client, or <see cref="JsonSerializerDefaults.Web"/> when none are set.
 /// On a non-success HTTP response, each method attempts to read the <c>errors</c> member of a JSON response body, either
 /// an array of strings or the ASP.NET Core <c>ValidationProblemDetails</c> form (an object of string arrays, flattened into
 /// one list). When one or more errors are present they are forwarded to the returned <see cref="HttpResult{T}"/> failure.
@@ -32,7 +35,7 @@ namespace MisterMoret.Http;
 /// Other exceptions, such as a <see cref="NotSupportedException"/> for an unsupported <c>TResponse</c>, are not caught.
 /// Instances are created exclusively by <see cref="ApiClientFactory"/> and cannot be subclassed.
 /// </remarks>
-public sealed class ApiClient : IApiClient
+public sealed partial class ApiClient : IApiClient
 {
     private const string GetErrorMessage = "Failed to get data.";
     private const string CreateErrorMessage = "Failed to create data.";
@@ -42,16 +45,13 @@ public sealed class ApiClient : IApiClient
     private const string UnreachableErrorMessage = "Failed to reach the server.";
     private const string TimeoutErrorMessage = "The request timed out.";
 
-    private static readonly JsonSerializerOptions JsonSerializerOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly HttpClient _httpClient;
+    private readonly JsonSerializerOptions _jsonSerializerOptions;
 
-    internal ApiClient(HttpClient httpClient)
+    internal ApiClient(HttpClient httpClient, JsonSerializerOptions jsonSerializerOptions)
     {
         _httpClient = httpClient;
+        _jsonSerializerOptions = jsonSerializerOptions;
     }
 
     /// <inheritdoc/>
@@ -82,7 +82,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PostAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PostAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             return await HandleHttpResponse<TResponse>(response, CreateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
@@ -104,7 +104,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PostAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PostAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             if (!response.IsSuccessStatusCode) return HttpResult.Failure(CreateErrorMessage, response.StatusCode);
             return HttpResult.Success();
         }, cancellationToken);
@@ -116,7 +116,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PutAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PutAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             return await HandleHttpResponse<TResponse>(response, UpdateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
@@ -127,7 +127,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PutAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PutAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             if (!response.IsSuccessStatusCode) return HttpResult.Failure(UpdateErrorMessage, response.StatusCode);
             return HttpResult.Success();
         }, cancellationToken);
@@ -139,7 +139,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PatchAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PatchAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             return await HandleHttpResponse<TResponse>(response, UpdateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
@@ -150,7 +150,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PatchAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PatchAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             if (!response.IsSuccessStatusCode) return HttpResult.Failure(UpdateErrorMessage, response.StatusCode);
             return HttpResult.Success();
         }, cancellationToken);
@@ -230,28 +230,30 @@ public sealed class ApiClient : IApiClient
         }
     }
 
-    private sealed record ApiErrorResponse(JsonElement? Errors);
+    // Source-generated, so error bodies still parse when the consumer's options only know their own types.
+    [JsonSerializable(typeof(JsonElement))]
+    private sealed partial class ErrorBodyJsonContext : JsonSerializerContext;
 
-    private static async Task<HttpResult<TResponse>> HandleHttpResponse<TResponse>(HttpResponseMessage response,
+    private async Task<HttpResult<TResponse>> HandleHttpResponse<TResponse>(HttpResponseMessage response,
         string errorMessage, CancellationToken cancellationToken)
     {
         bool readable = IsReadableJson(response.Content);
 
         if (!response.IsSuccessStatusCode)
         {
-            ApiErrorResponse? apiError = null;
+            JsonElement? errorBody = null;
             if (readable)
             {
                 try
                 {
-                    apiError = await response.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonSerializerOptions, cancellationToken);
+                    errorBody = await response.Content.ReadFromJsonAsync(ErrorBodyJsonContext.Default.JsonElement, cancellationToken);
                 }
                 catch (JsonException)
                 {
                 }
             }
 
-            var errors = ExtractErrors(apiError?.Errors);
+            var errors = ExtractErrors(errorBody);
             if (errors.Count > 0)
                 return HttpResult<TResponse>.Failure(errors, response.StatusCode);
 
@@ -264,7 +266,7 @@ public sealed class ApiClient : IApiClient
         TResponse? data;
         try
         {
-            data = await response.Content.ReadFromJsonAsync<TResponse>(JsonSerializerOptions, cancellationToken);
+            data = await response.Content.ReadFromJsonAsync<TResponse>(_jsonSerializerOptions, cancellationToken);
         }
         catch (JsonException ex)
         {
@@ -302,11 +304,24 @@ public sealed class ApiClient : IApiClient
         }
     }
 
-    // Accepts "errors": ["..."] and the ValidationProblemDetails form "errors": {"Field": ["..."]}.
-    private static List<string> ExtractErrors(JsonElement? element)
+    // Accepts "errors": ["..."] and the ValidationProblemDetails form "errors": {"Field": ["..."]}, matching the
+    // property name case-insensitively.
+    private static List<string> ExtractErrors(JsonElement? body)
     {
         var errors = new List<string>();
-        if (element is not { } value) return errors;
+        if (body is not { ValueKind: JsonValueKind.Object } root) return errors;
+
+        JsonElement? errorsElement = null;
+        foreach (var property in root.EnumerateObject())
+        {
+            if (property.Name.Equals("errors", StringComparison.OrdinalIgnoreCase))
+            {
+                errorsElement = property.Value;
+                break;
+            }
+        }
+
+        if (errorsElement is not { } value) return errors;
 
         switch (value.ValueKind)
         {

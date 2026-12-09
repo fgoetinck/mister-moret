@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `ApiClientOptions.JsonSerializerOptions`, set per client and used for both request and response bodies. Use a naming policy to match the API's naming without `[JsonPropertyName]` on every DTO, or a source-generated `JsonSerializerContext` as `TypeInfoResolver` for trimmed or AOT builds (e.g. .NET MAUI Release apps).
+
+### Changed
+- When no `JsonSerializerOptions` are set, responses are now read with `JsonSerializerDefaults.Web`, the same defaults requests were already written with. Reading stays case-insensitive; numbers sent as JSON strings (e.g. `"42"`) are now also accepted.
+- The `errors` member of error bodies is now read without reflection, independently of the client's `JsonSerializerOptions`, so error bodies keep working with a source-generated resolver that only knows the consumer's own types.
+- `ApiClientFactory`'s public constructor now also takes `IOptionsMonitor<ApiClientOptions>`. Only code that constructs the factory by hand is affected; `AddApiClient` registers it as before.
+
 ### Security
 - Removed the dependency on `Microsoft.AspNetCore.WebUtilities`, whose version 8.0.27 has a high-severity advisory ([GHSA-x33c-w48q-qrgc](https://github.com/advisories/GHSA-x33c-w48q-qrgc), NU1903). Consumers no longer get this package or the warning. Query strings for `GetAsync<TResponse, TQuery>` are now built in-house with `Uri.EscapeDataString`.
 

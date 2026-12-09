@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 
 namespace MisterMoret.Http.Configuration;
 
@@ -28,4 +29,17 @@ public class ApiClientOptions
     /// empty, no <c>User-Agent</c> header is added to outgoing requests.
     /// </summary>
     public string? UserAgent { get; set; }
+
+    /// <summary>
+    /// Gets or sets the options used to serialize request bodies and deserialize response bodies. When
+    /// <see langword="null"/>, <see cref="JsonSerializerDefaults.Web"/> is used: camelCase property names,
+    /// case-insensitive reading and numbers accepted as strings.
+    /// </summary>
+    /// <remarks>
+    /// Set a <see cref="JsonNamingPolicy"/> (e.g. <see cref="JsonNamingPolicy.SnakeCaseLower"/>) to match the API's
+    /// naming without <c>[JsonPropertyName]</c> on every DTO. For trimmed or AOT builds, set
+    /// <see cref="JsonSerializerOptions.TypeInfoResolver"/> to a source-generated <c>JsonSerializerContext</c> that
+    /// includes every request and response type. Error bodies are read independently of these options.
+    /// </remarks>
+    public JsonSerializerOptions? JsonSerializerOptions { get; set; }
 }

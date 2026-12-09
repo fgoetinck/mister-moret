@@ -18,7 +18,7 @@ A simple and extensible **API client wrapper** for .NET, built on top of `IHttpC
 - **Named API Clients**: Easily register and use multiple API clients via `IApiClientFactory`.
 - **Typed Responses**: Automatic JSON (de)serialization into typed objects.
 - **Result Pattern Integration**: Returns `HttpResult<T>` instead of throwing for non-success status codes and transport failures. An `HttpRequestException` becomes a failed result with its `StatusCode` when set, otherwise 503 (connection, DNS, premature end of response, unknown) or 502 (other errors such as TLS/certificate or invalid responses), with the fixed message "Failed to reach the server.". An `HttpClient` timeout becomes 408 with "The request timed out.". Cancellation requested through the caller's `CancellationToken` still throws `OperationCanceledException`. When a JSON error body has an `errors` member (an array of strings or the ASP.NET Core `ValidationProblemDetails` form), those errors are surfaced directly; otherwise a generic failure is returned. Results carry the server's status code, including on success (e.g. 201 or 204).
-- **Query Parameter Support**: Simplified way to pass query parameters via anonymous objects or classes.
+- **Query Parameter Support**: Simplified way to pass query parameters via anonymous objects, classes or key-value pairs, formatted independently of the culture.
 - **Cancellation Support**: Every HTTP verb method accepts an optional `CancellationToken` as its last parameter.
 - **Authentication Support**: Built-in bearer token injection via `IAccessTokenProvider`, designed for global/machine tokens (e.g. client credentials, API keys). Extensible for per-user scenarios via a custom `IAccessTokenProvider`.
 - **Configurable Options**: Control base address, timeout, user-agent and JSON serialization through `ApiClientOptions`.
@@ -173,10 +173,29 @@ The part name passed to `Add` (here `"file"`) must match the `IFormFile` paramet
 
 ### 6. GET with Query Parameters
 
+Pass an object; its public properties become query parameters (`?Search=Fr%C3%A9d%C3%A9ric&Page=1`):
+
 ```csharp
 var query = new { Search = "Frédéric", Page = 1 };
 var result = await client.GetAsync<List<User>, object>("users", query);
 ```
+
+- Properties with a `null` value are left out.
+- Rename a parameter with `[JsonPropertyName("page_size")]` on the property.
+- Values are culture-independent: numbers use the invariant culture (`1.5`, never `1,5`), and `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` are sent as ISO 8601 (`2026-12-09`, `2026-12-09T10:30:00.0000000Z`).
+
+This overload uses reflection. For full control over names and values, or for trimmed or AOT builds, pass key-value pairs instead. Names and values are sent as given (URL-escaped) and `null` values are left out:
+
+```csharp
+var query = new Dictionary<string, string?>
+{
+    ["search"] = "Frédéric",
+    ["page[size]"] = "20"
+};
+var result = await client.GetAsync<List<User>>("users", query);
+```
+
+The parameter type is `IEnumerable<KeyValuePair<string, string?>>`. Passing a `Dictionary<string, string>` works, but with nullable reference types enabled the compiler warns about it (CS8620); declare it as `Dictionary<string, string?>` instead.
 
 ### 7. JSON Serialization
 

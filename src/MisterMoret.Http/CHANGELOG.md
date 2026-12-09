@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `GetAsync<TResponse>(endpoint, IEnumerable<KeyValuePair<string, string?>> query)`: query parameters as key-value pairs, sent with names and values as given (URL-escaped), skipping `null` values. It doesn't use reflection, so it is safe for trimmed and AOT builds.
+- `GetAsync<TResponse, TQuery>` takes a parameter's name from `[JsonPropertyName]` when the property has one.
 - `ApiClientOptions.JsonSerializerOptions`, set per client and used for both request and response bodies. Use a naming policy to match the API's naming without `[JsonPropertyName]` on every DTO, or a source-generated `JsonSerializerContext` as `TypeInfoResolver` for trimmed or AOT builds (e.g. .NET MAUI Release apps).
 
 ### Changed
@@ -17,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - `PostAsync<TRequest>`, `PutAsync<TRequest>`, `PatchAsync<TRequest>` and `DeleteAsync` (the overloads without a response body) now return the `errors` from the server's JSON error body, as the overloads with a response body already did, instead of always the generic message.
+- `GetAsync<TResponse, TQuery>` read the properties of the declared `TQuery` instead of the object passed, so an anonymous object passed as `object` (as in the README example) sent no query parameters at all. It now reads the object's runtime type, public instance properties only, and throws `ArgumentNullException` for a `null` query.
+- `GetAsync<TResponse, TQuery>` formatted values with the current culture, so a decimal became `1,5` on a Dutch or Belgian device. Numbers now use the invariant culture, and `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` are sent as ISO 8601 (e.g. `2026-12-09T10:30:00.0000000Z`) instead of a culture-specific date string.
 
 ### Security
 - Removed the dependency on `Microsoft.AspNetCore.WebUtilities`, whose version 8.0.27 has a high-severity advisory ([GHSA-x33c-w48q-qrgc](https://github.com/advisories/GHSA-x33c-w48q-qrgc), NU1903). Consumers no longer get this package or the warning. Query strings for `GetAsync<TResponse, TQuery>` are now built in-house with `Uri.EscapeDataString`.

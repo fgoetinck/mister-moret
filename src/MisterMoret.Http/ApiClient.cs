@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -68,9 +70,20 @@ public sealed partial class ApiClient : IApiClient
     /// <inheritdoc/>
     public Task<HttpResult<TResponse>> GetAsync<TResponse, TQuery>(string endpoint, TQuery query, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(query);
+
+        return GetAsync<TResponse>(endpoint, ReflectQueryParameters(query), cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public Task<HttpResult<TResponse>> GetAsync<TResponse>(string endpoint, IEnumerable<KeyValuePair<string, string?>> query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
         return SendAsync(async () =>
         {
-            string url = CreateRelativeEndpoint(endpoint, query);
+            string url = AppendQueryString(CreateRelativeEndpoint(endpoint), query);
             using var response = await _httpClient.GetAsync(url, cancellationToken);
             return await HandleHttpResponse<TResponse>(response, GetErrorMessage, cancellationToken);
         }, cancellationToken);
@@ -366,21 +379,32 @@ public sealed partial class ApiClient : IApiClient
         return trimmedEndpoint;
     }
 
-    private string CreateRelativeEndpoint<TQuery>(string endpoint, TQuery query)
+    // The runtime type, not TQuery: callers often pass an anonymous object typed as object.
+    private static List<KeyValuePair<string, string?>> ReflectQueryParameters(object query)
     {
-        var uriQuery = new Dictionary<string, string?>();
-        var queryProperties = typeof(TQuery).GetProperties();
-        for (var i = 0; i < queryProperties.Length; i++)
+        var parameters = new List<KeyValuePair<string, string?>>();
+        foreach (var property in query.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            var property = queryProperties[i];
-            if (property.GetValue(query) != null)
-                uriQuery.Add(property.Name, property.GetValue(query)?.ToString() ?? string.Empty);
+            if (property.GetMethod is not { IsPublic: true } || property.GetIndexParameters().Length > 0) continue;
+
+            string name = property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? property.Name;
+            parameters.Add(new(name, FormatQueryValue(property.GetValue(query))));
         }
 
-        endpoint = CreateRelativeEndpoint(endpoint);
-
-        return AppendQueryString(endpoint, uriQuery);
+        return parameters;
     }
+
+    // ISO 8601 for dates and times: the invariant default ("12/09/2026 10:00:00") is ambiguous for servers.
+    private static string? FormatQueryValue(object? value) => value switch
+    {
+        null => null,
+        DateTime dateTime => dateTime.ToString("O", CultureInfo.InvariantCulture),
+        DateTimeOffset dateTimeOffset => dateTimeOffset.ToString("O", CultureInfo.InvariantCulture),
+        DateOnly date => date.ToString("O", CultureInfo.InvariantCulture),
+        TimeOnly time => time.ToString("O", CultureInfo.InvariantCulture),
+        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? string.Empty
+    };
 
     // The query goes before any fragment, since everything after '#' is never sent to the server.
     private static string AppendQueryString(string endpoint, IEnumerable<KeyValuePair<string, string?>> query)

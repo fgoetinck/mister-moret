@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.WebUtilities;
 using MisterMoret.Results;
 
 namespace MisterMoret.Http;
@@ -358,6 +357,29 @@ public sealed class ApiClient : IApiClient
 
         endpoint = CreateRelativeEndpoint(endpoint);
 
-        return QueryHelpers.AddQueryString(endpoint, uriQuery);
+        return AppendQueryString(endpoint, uriQuery);
+    }
+
+    // The query goes before any fragment, since everything after '#' is never sent to the server.
+    private static string AppendQueryString(string endpoint, IEnumerable<KeyValuePair<string, string?>> query)
+    {
+        int fragmentIndex = endpoint.IndexOf('#');
+        string path = fragmentIndex == -1 ? endpoint : endpoint[..fragmentIndex];
+        string fragment = fragmentIndex == -1 ? string.Empty : endpoint[fragmentIndex..];
+
+        var builder = new StringBuilder(path);
+        bool hasQuery = path.Contains('?');
+        foreach (var (key, value) in query)
+        {
+            if (value == null) continue;
+
+            builder.Append(hasQuery ? '&' : '?')
+                .Append(Uri.EscapeDataString(key))
+                .Append('=')
+                .Append(Uri.EscapeDataString(value));
+            hasQuery = true;
+        }
+
+        return builder.Append(fragment).ToString();
     }
 }

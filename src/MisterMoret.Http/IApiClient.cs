@@ -33,9 +33,9 @@ public interface IApiClient
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
     /// A successful <see cref="HttpResult{TResponse}"/> containing the deserialized value when the server returns a
-    /// success status code and the body can be deserialized. Returns a failed <see cref="HttpResult{TResponse}"/>
-    /// when the server returns a non-success status code — carrying the server's own error details if the response
-    /// body can be deserialized as <see cref="HttpResult{TResponse}"/>, or a generic failure message otherwise.
+    /// success status code and the body can be deserialized, carrying the server's status code. Returns a failed
+    /// <see cref="HttpResult{TResponse}"/> when the server returns a non-success status code — carrying the
+    /// <c>errors</c> from the JSON response body when present, or a generic failure message otherwise.
     /// </returns>
     Task<HttpResult<TResponse>> GetAsync<TResponse>(string endpoint, CancellationToken cancellationToken = default);
 
@@ -55,9 +55,9 @@ public interface IApiClient
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
     /// A successful <see cref="HttpResult{TResponse}"/> containing the deserialized value when the server returns a
-    /// success status code and the body can be deserialized. Returns a failed <see cref="HttpResult{TResponse}"/>
-    /// when the server returns a non-success status code — carrying the server's own error details if the response
-    /// body can be deserialized as <see cref="HttpResult{TResponse}"/>, or a generic failure message otherwise.
+    /// success status code and the body can be deserialized, carrying the server's status code. Returns a failed
+    /// <see cref="HttpResult{TResponse}"/> when the server returns a non-success status code — carrying the
+    /// <c>errors</c> from the JSON response body when present, or a generic failure message otherwise.
     /// </returns>
     Task<HttpResult<TResponse>> GetAsync<TResponse, TQuery>(string endpoint, TQuery query, CancellationToken cancellationToken = default);
 
@@ -72,9 +72,9 @@ public interface IApiClient
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
     /// A successful <see cref="HttpResult{TResponse}"/> containing the deserialized value when the server returns a
-    /// success status code and the body can be deserialized. Returns a failed <see cref="HttpResult{TResponse}"/>
-    /// when the server returns a non-success status code — carrying the server's own error details if the response
-    /// body can be deserialized as <see cref="HttpResult{TResponse}"/>, or a generic failure message otherwise.
+    /// success status code and the body can be deserialized, carrying the server's status code. Returns a failed
+    /// <see cref="HttpResult{TResponse}"/> when the server returns a non-success status code — carrying the
+    /// <c>errors</c> from the JSON response body when present, or a generic failure message otherwise.
     /// </returns>
     Task<HttpResult<TResponse>> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default);
 
@@ -91,9 +91,9 @@ public interface IApiClient
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
     /// A successful <see cref="HttpResult{TResponse}"/> containing the deserialized value when the server returns a
-    /// success status code and the body can be deserialized. Returns a failed <see cref="HttpResult{TResponse}"/>
-    /// when the server returns a non-success status code — carrying the server's own error details if the response
-    /// body can be deserialized as <see cref="HttpResult{TResponse}"/>, or a generic failure message otherwise.
+    /// success status code and the body can be deserialized, carrying the server's status code. Returns a failed
+    /// <see cref="HttpResult{TResponse}"/> when the server returns a non-success status code — carrying the
+    /// <c>errors</c> from the JSON response body when present, or a generic failure message otherwise.
     /// </returns>
     Task<HttpResult<TResponse>> PostAsync<TResponse>(string endpoint, HttpContent content,
         CancellationToken cancellationToken = default);
@@ -107,9 +107,10 @@ public interface IApiClient
     /// <param name="request">The object to serialize as the JSON request body. Must not be <see langword="null"/>.</param>
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
-    /// A successful <see cref="HttpResult"/> when the server returns a success status code.
-    /// A failed <see cref="HttpResult"/> carrying a generic error message and the HTTP status code when the server
-    /// returns a non-success status code.
+    /// A successful <see cref="HttpResult"/> carrying the server's status code when the server returns a success
+    /// status code. A failed <see cref="HttpResult"/> carrying the HTTP status code when the server returns a
+    /// non-success status code, with the <c>errors</c> from the JSON response body when present, or a generic
+    /// failure message otherwise.
     /// </returns>
     Task<HttpResult> PostAsync<TRequest>(string endpoint, TRequest request, CancellationToken cancellationToken = default);
 
@@ -124,9 +125,9 @@ public interface IApiClient
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
     /// A successful <see cref="HttpResult{TResponse}"/> containing the deserialized value when the server returns a
-    /// success status code and the body can be deserialized. Returns a failed <see cref="HttpResult{TResponse}"/>
-    /// when the server returns a non-success status code — carrying the server's own error details if the response
-    /// body can be deserialized as <see cref="HttpResult{TResponse}"/>, or a generic failure message otherwise.
+    /// success status code and the body can be deserialized, carrying the server's status code. Returns a failed
+    /// <see cref="HttpResult{TResponse}"/> when the server returns a non-success status code — carrying the
+    /// <c>errors</c> from the JSON response body when present, or a generic failure message otherwise.
     /// </returns>
     Task<HttpResult<TResponse>> PutAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default);
 
@@ -139,9 +140,10 @@ public interface IApiClient
     /// <param name="request">The object to serialize as the JSON request body. Must not be <see langword="null"/>.</param>
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
-    /// A successful <see cref="HttpResult"/> when the server returns a success status code.
-    /// A failed <see cref="HttpResult"/> carrying a generic error message and the HTTP status code when the server
-    /// returns a non-success status code.
+    /// A successful <see cref="HttpResult"/> carrying the server's status code when the server returns a success
+    /// status code. A failed <see cref="HttpResult"/> carrying the HTTP status code when the server returns a
+    /// non-success status code, with the <c>errors</c> from the JSON response body when present, or a generic
+    /// failure message otherwise.
     /// </returns>
     Task<HttpResult> PutAsync<TRequest>(string endpoint, TRequest request, CancellationToken cancellationToken = default);
 
@@ -156,9 +158,9 @@ public interface IApiClient
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
     /// A successful <see cref="HttpResult{TResponse}"/> containing the deserialized value when the server returns a
-    /// success status code and the body can be deserialized. Returns a failed <see cref="HttpResult{TResponse}"/>
-    /// when the server returns a non-success status code — carrying the server's own error details if the response
-    /// body can be deserialized as <see cref="HttpResult{TResponse}"/>, or a generic failure message otherwise.
+    /// success status code and the body can be deserialized, carrying the server's status code. Returns a failed
+    /// <see cref="HttpResult{TResponse}"/> when the server returns a non-success status code — carrying the
+    /// <c>errors</c> from the JSON response body when present, or a generic failure message otherwise.
     /// </returns>
     Task<HttpResult<TResponse>> PatchAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default);
 
@@ -171,9 +173,10 @@ public interface IApiClient
     /// <param name="request">The object to serialize as the JSON request body. Must not be <see langword="null"/>.</param>
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
-    /// A successful <see cref="HttpResult"/> when the server returns a success status code.
-    /// A failed <see cref="HttpResult"/> carrying a generic error message and the HTTP status code when the server
-    /// returns a non-success status code.
+    /// A successful <see cref="HttpResult"/> carrying the server's status code when the server returns a success
+    /// status code. A failed <see cref="HttpResult"/> carrying the HTTP status code when the server returns a
+    /// non-success status code, with the <c>errors</c> from the JSON response body when present, or a generic
+    /// failure message otherwise.
     /// </returns>
     Task<HttpResult> PatchAsync<TRequest>(string endpoint, TRequest request, CancellationToken cancellationToken = default);
 
@@ -186,9 +189,9 @@ public interface IApiClient
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
     /// A successful <see cref="HttpResult{TResponse}"/> containing the deserialized value when the server returns a
-    /// success status code and the body can be deserialized. Returns a failed <see cref="HttpResult{TResponse}"/>
-    /// when the server returns a non-success status code — carrying the server's own error details if the response
-    /// body can be deserialized as <see cref="HttpResult{TResponse}"/>, or a generic failure message otherwise.
+    /// success status code and the body can be deserialized, carrying the server's status code. Returns a failed
+    /// <see cref="HttpResult{TResponse}"/> when the server returns a non-success status code — carrying the
+    /// <c>errors</c> from the JSON response body when present, or a generic failure message otherwise.
     /// </returns>
     Task<HttpResult<TResponse>> DeleteAsync<TResponse>(string endpoint, CancellationToken cancellationToken = default);
 
@@ -198,9 +201,10 @@ public interface IApiClient
     /// <param name="endpoint">The relative path of the endpoint, resolved against the client's configured base address.</param>
     /// <param name="cancellationToken">A token to cancel the operation. Defaults to <see cref="CancellationToken.None"/> when not supplied.</param>
     /// <returns>
-    /// A successful <see cref="HttpResult"/> when the server returns a success status code.
-    /// A failed <see cref="HttpResult"/> carrying a generic error message and the HTTP status code when the server
-    /// returns a non-success status code.
+    /// A successful <see cref="HttpResult"/> carrying the server's status code when the server returns a success
+    /// status code. A failed <see cref="HttpResult"/> carrying the HTTP status code when the server returns a
+    /// non-success status code, with the <c>errors</c> from the JSON response body when present, or a generic
+    /// failure message otherwise.
     /// </returns>
     Task<HttpResult> DeleteAsync(string endpoint, CancellationToken cancellationToken = default);
 }

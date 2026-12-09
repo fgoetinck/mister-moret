@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When no `JsonSerializerOptions` are set, responses are now read with `JsonSerializerDefaults.Web`, the same defaults requests were already written with. Reading stays case-insensitive; numbers sent as JSON strings (e.g. `"42"`) are now also accepted.
 - The `errors` member of error bodies is now read without reflection, independently of the client's `JsonSerializerOptions`, so error bodies keep working with a source-generated resolver that only knows the consumer's own types.
 - `ApiClientFactory`'s public constructor now also takes `IOptionsMonitor<ApiClientOptions>`. Only code that constructs the factory by hand is affected; `AddApiClient` registers it as before.
+- Successful results now carry the server's status code (e.g. 201 Created or 204 No Content) instead of always 200 OK, for every method. Code that checks `Code == HttpStatusCode.OK` on a success should check `IsSuccess` instead.
+
+### Fixed
+- `PostAsync<TRequest>`, `PutAsync<TRequest>`, `PatchAsync<TRequest>` and `DeleteAsync` (the overloads without a response body) now return the `errors` from the server's JSON error body, as the overloads with a response body already did, instead of always the generic message.
 
 ### Security
 - Removed the dependency on `Microsoft.AspNetCore.WebUtilities`, whose version 8.0.27 has a high-severity advisory ([GHSA-x33c-w48q-qrgc](https://github.com/advisories/GHSA-x33c-w48q-qrgc), NU1903). Consumers no longer get this package or the warning. Query strings for `GetAsync<TResponse, TQuery>` are now built in-house with `Uri.EscapeDataString`.

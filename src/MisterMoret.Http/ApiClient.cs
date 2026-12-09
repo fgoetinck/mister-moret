@@ -23,7 +23,7 @@ namespace MisterMoret.Http;
 /// an array of strings or the ASP.NET Core <c>ValidationProblemDetails</c> form (an object of string arrays, flattened into
 /// one list). When one or more errors are present they are forwarded to the returned <see cref="HttpResult{T}"/> failure.
 /// Otherwise (no errors, or an empty, malformed or non-JSON body) a generic fallback message is used. The HTTP status code
-/// is preserved on non-success results. When a success response body cannot be deserialized (empty, invalid JSON, non-JSON
+/// is preserved on all results, so a success carries the server's 2xx code (e.g. 201 or 204). When a success response body cannot be deserialized (empty, invalid JSON, non-JSON
 /// content type or unsupported charset) the result is a failure with the message "Failed to deserialize data." and status
 /// code 500, so a failed result never carries a 2xx code. Transport failures are also mapped to failed results instead
 /// of being thrown, with fixed messages that never include the exception message. An <see cref="HttpRequestException"/>
@@ -105,8 +105,7 @@ public sealed partial class ApiClient : IApiClient
         {
             string url = CreateRelativeEndpoint(endpoint);
             using var response = await _httpClient.PostAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
-            if (!response.IsSuccessStatusCode) return HttpResult.Failure(CreateErrorMessage, response.StatusCode);
-            return HttpResult.Success();
+            return await HandleHttpResponse(response, CreateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
 
@@ -128,8 +127,7 @@ public sealed partial class ApiClient : IApiClient
         {
             string url = CreateRelativeEndpoint(endpoint);
             using var response = await _httpClient.PutAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
-            if (!response.IsSuccessStatusCode) return HttpResult.Failure(UpdateErrorMessage, response.StatusCode);
-            return HttpResult.Success();
+            return await HandleHttpResponse(response, UpdateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
 
@@ -151,8 +149,7 @@ public sealed partial class ApiClient : IApiClient
         {
             string url = CreateRelativeEndpoint(endpoint);
             using var response = await _httpClient.PatchAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
-            if (!response.IsSuccessStatusCode) return HttpResult.Failure(UpdateErrorMessage, response.StatusCode);
-            return HttpResult.Success();
+            return await HandleHttpResponse(response, UpdateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
 
@@ -174,9 +171,7 @@ public sealed partial class ApiClient : IApiClient
         {
             string url = CreateRelativeEndpoint(endpoint);
             using var response = await _httpClient.DeleteAsync(url, cancellationToken);
-            if (!response.IsSuccessStatusCode) return HttpResult.Failure(DeleteErrorMessage, response.StatusCode);
-
-            return HttpResult.Success();
+            return await HandleHttpResponse(response, DeleteErrorMessage, cancellationToken);
         }, cancellationToken);
     }
 
@@ -234,33 +229,29 @@ public sealed partial class ApiClient : IApiClient
     [JsonSerializable(typeof(JsonElement))]
     private sealed partial class ErrorBodyJsonContext : JsonSerializerContext;
 
+    private static async Task<HttpResult> HandleHttpResponse(HttpResponseMessage response, string errorMessage,
+        CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode) return HttpResult.Success(response.StatusCode);
+
+        var errors = await ReadErrorsAsync(response, cancellationToken);
+        return errors.Count > 0
+            ? HttpResult.Failure(errors, response.StatusCode)
+            : HttpResult.Failure(errorMessage, response.StatusCode);
+    }
+
     private async Task<HttpResult<TResponse>> HandleHttpResponse<TResponse>(HttpResponseMessage response,
         string errorMessage, CancellationToken cancellationToken)
     {
-        bool readable = IsReadableJson(response.Content);
-
         if (!response.IsSuccessStatusCode)
         {
-            JsonElement? errorBody = null;
-            if (readable)
-            {
-                try
-                {
-                    errorBody = await response.Content.ReadFromJsonAsync(ErrorBodyJsonContext.Default.JsonElement, cancellationToken);
-                }
-                catch (JsonException)
-                {
-                }
-            }
-
-            var errors = ExtractErrors(errorBody);
-            if (errors.Count > 0)
-                return HttpResult<TResponse>.Failure(errors, response.StatusCode);
-
-            return HttpResult<TResponse>.Failure(errorMessage, response.StatusCode);
+            var errors = await ReadErrorsAsync(response, cancellationToken);
+            return errors.Count > 0
+                ? HttpResult<TResponse>.Failure(errors, response.StatusCode)
+                : HttpResult<TResponse>.Failure(errorMessage, response.StatusCode);
         }
 
-        if (!readable)
+        if (!IsReadableJson(response.Content))
             return HttpResult<TResponse>.Failure(JsonDeserializationErrorMessage, HttpStatusCode.InternalServerError);
 
         TResponse? data;
@@ -276,7 +267,23 @@ public sealed partial class ApiClient : IApiClient
         if (data == null)
             return HttpResult<TResponse>.Failure(JsonDeserializationErrorMessage, HttpStatusCode.InternalServerError);
 
-        return HttpResult<TResponse>.Success(data);
+        return HttpResult<TResponse>.Success(data, response.StatusCode);
+    }
+
+    // Returns an empty list for an empty, non-JSON or malformed body, so callers fall back to their generic message.
+    private static async Task<List<string>> ReadErrorsAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (!IsReadableJson(response.Content)) return [];
+
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync(ErrorBodyJsonContext.Default.JsonElement, cancellationToken);
+            return ExtractErrors(body);
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     // ReadFromJsonAsync throws for empty bodies, non-JSON types and unknown charsets, so check first.

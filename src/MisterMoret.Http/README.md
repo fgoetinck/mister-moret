@@ -21,7 +21,8 @@ A simple and extensible **API client wrapper** for .NET, built on top of `IHttpC
 - **Query Parameter Support**: Simplified way to pass query parameters via anonymous objects or classes.
 - **Cancellation Support**: Every HTTP verb method accepts an optional `CancellationToken` as its last parameter.
 - **Authentication Support**: Built-in bearer token injection via `IAccessTokenProvider`, designed for global/machine tokens (e.g. client credentials, API keys). Extensible for per-user scenarios via a custom `IAccessTokenProvider`.
-- **Configurable Options**: Control base address, timeout, and user-agent through `ApiClientOptions`.
+- **Configurable Options**: Control base address, timeout, user-agent and JSON serialization through `ApiClientOptions`.
+- **Trimming-Friendly JSON**: Pass a source-generated `JsonSerializerContext` for trimmed or AOT builds such as .NET MAUI Release apps.
 - **Dependency Injection Ready**: Seamlessly integrates with `IServiceCollection`.
 - **Modern .NET Support**: Targets **.NET 8.0, 9.0, and 10.0**.
 
@@ -177,7 +178,45 @@ var query = new { Search = "Frédéric", Page = 1 };
 var result = await client.GetAsync<List<User>, object>("users", query);
 ```
 
-### 7. Authentication
+### 7. JSON Serialization
+
+By default, request and response bodies use `JsonSerializerDefaults.Web`: camelCase property names, case-insensitive reading and numbers accepted as strings. Set `JsonSerializerOptions` per client to change this. The same options are used for reading and writing.
+
+Match an API's naming without `[JsonPropertyName]` on every DTO:
+
+```csharp
+builder.Services.AddApiClient("MyService", options =>
+{
+    options.BaseAddress = "https://api.example.com/v1/";
+    options.JsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+    };
+});
+```
+
+For trimmed or AOT builds (for example a .NET MAUI Android Release build), reflection-based serialization can fail because unused DTO members are trimmed away. Use a source-generated context that lists every request and response type:
+
+```csharp
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(User))]
+[JsonSerializable(typeof(List<User>))]
+[JsonSerializable(typeof(CreateUserRequest))]
+internal partial class AppJsonContext : JsonSerializerContext;
+
+builder.Services.AddApiClient("MyService", options =>
+{
+    options.BaseAddress = "https://api.example.com/v1/";
+    options.JsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        TypeInfoResolver = AppJsonContext.Default
+    };
+});
+```
+
+Error bodies (the `errors` member) are read independently of these options, so they don't need to be in your context.
+
+### 8. Authentication
 
 Pass an authentication scheme when registering a client to enable bearer token injection:
 

@@ -272,9 +272,10 @@ public sealed partial class ApiClient : IApiClient
         {
             data = await response.Content.ReadFromJsonAsync<TResponse>(_jsonSerializerOptions, cancellationToken);
         }
-        catch (JsonException ex)
+        // Fixed message only, as for transport failures: parser text exposes paths, type names and positions.
+        catch (JsonException)
         {
-            return HttpResult<TResponse>.Failure([JsonDeserializationErrorMessage, ex.Message], HttpStatusCode.InternalServerError);
+            return HttpResult<TResponse>.Failure(JsonDeserializationErrorMessage, HttpStatusCode.InternalServerError);
         }
 
         if (data == null)

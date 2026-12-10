@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 - Removed the dependency on `Microsoft.AspNetCore.WebUtilities`, whose version 8.0.27 has a high-severity advisory ([GHSA-x33c-w48q-qrgc](https://github.com/advisories/GHSA-x33c-w48q-qrgc), NU1903). Consumers no longer get this package or the warning. Query strings for `GetAsync<TResponse, TQuery>` are now built in-house with `Uri.EscapeDataString`.
+- Removed the package reference to `System.Net.Http.Json` 10.0.8, which brought in `System.Text.Json` 10.0.8 with a high-severity advisory ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg), NU1903) for net8.0 and net9.0 consumers. Both are part of the shared framework on every supported target, so `System.Text.Json` now comes from the installed .NET runtime and is patched with it.
 
 ## [1.0.0-beta.13] - 2026-11-22
 

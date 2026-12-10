@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0-beta.14] - 2026-12-10
+
+### Added
+- `GetAsync<TResponse>(endpoint, IEnumerable<KeyValuePair<string, string?>> query)`: query parameters as key-value pairs, sent with names and values as given (URL-escaped), skipping `null` values. It doesn't use reflection, so it is safe for trimmed and AOT builds.
+- `GetAsync<TResponse, TQuery>` takes a parameter's name from `[JsonPropertyName]` when the property has one.
+- `ApiClientOptions.JsonSerializerOptions`, set per client and used for both request and response bodies. Use a naming policy to match the API's naming without `[JsonPropertyName]` on every DTO, or a source-generated `JsonSerializerContext` as `TypeInfoResolver` for trimmed or AOT builds (e.g. .NET MAUI Release apps).
+
+### Changed
+- When no `JsonSerializerOptions` are set, responses are now read with `JsonSerializerDefaults.Web`, the same defaults requests were already written with. Reading stays case-insensitive; numbers sent as JSON strings (e.g. `"42"`) are now also accepted.
+- The `errors` member of error bodies is now read without reflection, independently of the client's `JsonSerializerOptions`, so error bodies keep working with a source-generated resolver that only knows the consumer's own types.
+- `ApiClientFactory`'s public constructor now also takes `IOptionsMonitor<ApiClientOptions>`. Only code that constructs the factory by hand is affected; `AddApiClient` registers it as before.
+- Successful results now carry the server's status code (e.g. 201 Created or 204 No Content) instead of always 200 OK, for every method. Code that checks `Code == HttpStatusCode.OK` on a success should check `IsSuccess` instead.
+- When a success response body is malformed JSON or doesn't match `TResponse`, `Errors` now contains only "Failed to deserialize data." (status 500). The `JsonException` message is no longer added, because it exposed internal parser details (JSON paths, type names, positions) to anything that displays `Errors`.
+
+### Fixed
+- `PostAsync<TRequest>`, `PutAsync<TRequest>`, `PatchAsync<TRequest>` and `DeleteAsync` (the overloads without a response body) now return the `errors` from the server's JSON error body, as the overloads with a response body already did, instead of always the generic message.
+- `GetAsync<TResponse, TQuery>` read the properties of the declared `TQuery` instead of the object passed, so an anonymous object passed as `object` (as in the README example) sent no query parameters at all. It now reads the object's runtime type, public instance properties only, and throws `ArgumentNullException` for a `null` query.
+- `GetAsync<TResponse, TQuery>` formatted values with the current culture, so a decimal became `1,5` on a Dutch or Belgian device. Numbers now use the invariant culture, and `DateTime`, `DateTimeOffset`, `DateOnly` and `TimeOnly` are sent as ISO 8601 (e.g. `2026-12-09T10:30:00.0000000Z`) instead of a culture-specific date string.
+
+### Security
+- Removed the dependency on `Microsoft.AspNetCore.WebUtilities`, whose version 8.0.27 has a high-severity advisory ([GHSA-x33c-w48q-qrgc](https://github.com/advisories/GHSA-x33c-w48q-qrgc), NU1903). Consumers no longer get this package or the warning. Query strings for `GetAsync<TResponse, TQuery>` are now built in-house with `Uri.EscapeDataString`.
+- Removed the package reference to `System.Net.Http.Json` 10.0.8, which brought in `System.Text.Json` 10.0.8 with a high-severity advisory ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg), NU1903) for net8.0 and net9.0 consumers. Both are part of the shared framework on every supported target, so `System.Text.Json` now comes from the installed .NET runtime and is patched with it.
+
 ## [1.0.0-beta.13] - 2026-11-22
 
 ### Changed

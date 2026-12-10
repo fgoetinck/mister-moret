@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.WebUtilities;
 using MisterMoret.Results;
 
 namespace MisterMoret.Http;
@@ -17,11 +19,13 @@ namespace MisterMoret.Http;
 /// HTTP responses to <see cref="HttpResult{T}"/> or <see cref="HttpResult"/> values.
 /// </summary>
 /// <remarks>
+/// Request and response bodies are serialized with <see cref="Configuration.ApiClientOptions.JsonSerializerOptions"/>
+/// of the client, or <see cref="JsonSerializerDefaults.Web"/> when none are set.
 /// On a non-success HTTP response, each method attempts to read the <c>errors</c> member of a JSON response body, either
 /// an array of strings or the ASP.NET Core <c>ValidationProblemDetails</c> form (an object of string arrays, flattened into
 /// one list). When one or more errors are present they are forwarded to the returned <see cref="HttpResult{T}"/> failure.
 /// Otherwise (no errors, or an empty, malformed or non-JSON body) a generic fallback message is used. The HTTP status code
-/// is preserved on non-success results. When a success response body cannot be deserialized (empty, invalid JSON, non-JSON
+/// is preserved on all results, so a success carries the server's 2xx code (e.g. 201 or 204). When a success response body cannot be deserialized (empty, invalid JSON, non-JSON
 /// content type or unsupported charset) the result is a failure with the message "Failed to deserialize data." and status
 /// code 500, so a failed result never carries a 2xx code. Transport failures are also mapped to failed results instead
 /// of being thrown, with fixed messages that never include the exception message. An <see cref="HttpRequestException"/>
@@ -33,7 +37,7 @@ namespace MisterMoret.Http;
 /// Other exceptions, such as a <see cref="NotSupportedException"/> for an unsupported <c>TResponse</c>, are not caught.
 /// Instances are created exclusively by <see cref="ApiClientFactory"/> and cannot be subclassed.
 /// </remarks>
-public sealed class ApiClient : IApiClient
+public sealed partial class ApiClient : IApiClient
 {
     private const string GetErrorMessage = "Failed to get data.";
     private const string CreateErrorMessage = "Failed to create data.";
@@ -43,16 +47,13 @@ public sealed class ApiClient : IApiClient
     private const string UnreachableErrorMessage = "Failed to reach the server.";
     private const string TimeoutErrorMessage = "The request timed out.";
 
-    private static readonly JsonSerializerOptions JsonSerializerOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly HttpClient _httpClient;
+    private readonly JsonSerializerOptions _jsonSerializerOptions;
 
-    internal ApiClient(HttpClient httpClient)
+    internal ApiClient(HttpClient httpClient, JsonSerializerOptions jsonSerializerOptions)
     {
         _httpClient = httpClient;
+        _jsonSerializerOptions = jsonSerializerOptions;
     }
 
     /// <inheritdoc/>
@@ -69,9 +70,20 @@ public sealed class ApiClient : IApiClient
     /// <inheritdoc/>
     public Task<HttpResult<TResponse>> GetAsync<TResponse, TQuery>(string endpoint, TQuery query, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(query);
+
+        return GetAsync<TResponse>(endpoint, ReflectQueryParameters(query), cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public Task<HttpResult<TResponse>> GetAsync<TResponse>(string endpoint, IEnumerable<KeyValuePair<string, string?>> query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
         return SendAsync(async () =>
         {
-            string url = CreateRelativeEndpoint(endpoint, query);
+            string url = AppendQueryString(CreateRelativeEndpoint(endpoint), query);
             using var response = await _httpClient.GetAsync(url, cancellationToken);
             return await HandleHttpResponse<TResponse>(response, GetErrorMessage, cancellationToken);
         }, cancellationToken);
@@ -83,7 +95,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PostAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PostAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             return await HandleHttpResponse<TResponse>(response, CreateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
@@ -105,9 +117,8 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PostAsJsonAsync(url, request, cancellationToken);
-            if (!response.IsSuccessStatusCode) return HttpResult.Failure(CreateErrorMessage, response.StatusCode);
-            return HttpResult.Success();
+            using var response = await _httpClient.PostAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
+            return await HandleHttpResponse(response, CreateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
 
@@ -117,7 +128,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PutAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PutAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             return await HandleHttpResponse<TResponse>(response, UpdateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
@@ -128,9 +139,8 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PutAsJsonAsync(url, request, cancellationToken);
-            if (!response.IsSuccessStatusCode) return HttpResult.Failure(UpdateErrorMessage, response.StatusCode);
-            return HttpResult.Success();
+            using var response = await _httpClient.PutAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
+            return await HandleHttpResponse(response, UpdateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
 
@@ -140,7 +150,7 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PatchAsJsonAsync(url, request, cancellationToken);
+            using var response = await _httpClient.PatchAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
             return await HandleHttpResponse<TResponse>(response, UpdateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
@@ -151,9 +161,8 @@ public sealed class ApiClient : IApiClient
         return SendAsync(async () =>
         {
             string url = CreateRelativeEndpoint(endpoint);
-            using var response = await _httpClient.PatchAsJsonAsync(url, request, cancellationToken);
-            if (!response.IsSuccessStatusCode) return HttpResult.Failure(UpdateErrorMessage, response.StatusCode);
-            return HttpResult.Success();
+            using var response = await _httpClient.PatchAsJsonAsync(url, request, _jsonSerializerOptions, cancellationToken);
+            return await HandleHttpResponse(response, UpdateErrorMessage, cancellationToken);
         }, cancellationToken);
     }
 
@@ -175,9 +184,7 @@ public sealed class ApiClient : IApiClient
         {
             string url = CreateRelativeEndpoint(endpoint);
             using var response = await _httpClient.DeleteAsync(url, cancellationToken);
-            if (!response.IsSuccessStatusCode) return HttpResult.Failure(DeleteErrorMessage, response.StatusCode);
-
-            return HttpResult.Success();
+            return await HandleHttpResponse(response, DeleteErrorMessage, cancellationToken);
         }, cancellationToken);
     }
 
@@ -231,51 +238,66 @@ public sealed class ApiClient : IApiClient
         }
     }
 
-    private sealed record ApiErrorResponse(JsonElement? Errors);
+    // Source-generated, so error bodies still parse when the consumer's options only know their own types.
+    [JsonSerializable(typeof(JsonElement))]
+    private sealed partial class ErrorBodyJsonContext : JsonSerializerContext;
 
-    private static async Task<HttpResult<TResponse>> HandleHttpResponse<TResponse>(HttpResponseMessage response,
+    private static async Task<HttpResult> HandleHttpResponse(HttpResponseMessage response, string errorMessage,
+        CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode) return HttpResult.Success(response.StatusCode);
+
+        var errors = await ReadErrorsAsync(response, cancellationToken);
+        return errors.Count > 0
+            ? HttpResult.Failure(errors, response.StatusCode)
+            : HttpResult.Failure(errorMessage, response.StatusCode);
+    }
+
+    private async Task<HttpResult<TResponse>> HandleHttpResponse<TResponse>(HttpResponseMessage response,
         string errorMessage, CancellationToken cancellationToken)
     {
-        bool readable = IsReadableJson(response.Content);
-
         if (!response.IsSuccessStatusCode)
         {
-            ApiErrorResponse? apiError = null;
-            if (readable)
-            {
-                try
-                {
-                    apiError = await response.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonSerializerOptions, cancellationToken);
-                }
-                catch (JsonException)
-                {
-                }
-            }
-
-            var errors = ExtractErrors(apiError?.Errors);
-            if (errors.Count > 0)
-                return HttpResult<TResponse>.Failure(errors, response.StatusCode);
-
-            return HttpResult<TResponse>.Failure(errorMessage, response.StatusCode);
+            var errors = await ReadErrorsAsync(response, cancellationToken);
+            return errors.Count > 0
+                ? HttpResult<TResponse>.Failure(errors, response.StatusCode)
+                : HttpResult<TResponse>.Failure(errorMessage, response.StatusCode);
         }
 
-        if (!readable)
+        if (!IsReadableJson(response.Content))
             return HttpResult<TResponse>.Failure(JsonDeserializationErrorMessage, HttpStatusCode.InternalServerError);
 
         TResponse? data;
         try
         {
-            data = await response.Content.ReadFromJsonAsync<TResponse>(JsonSerializerOptions, cancellationToken);
+            data = await response.Content.ReadFromJsonAsync<TResponse>(_jsonSerializerOptions, cancellationToken);
         }
-        catch (JsonException ex)
+        // Fixed message only, as for transport failures: parser text exposes paths, type names and positions.
+        catch (JsonException)
         {
-            return HttpResult<TResponse>.Failure([JsonDeserializationErrorMessage, ex.Message], HttpStatusCode.InternalServerError);
+            return HttpResult<TResponse>.Failure(JsonDeserializationErrorMessage, HttpStatusCode.InternalServerError);
         }
 
         if (data == null)
             return HttpResult<TResponse>.Failure(JsonDeserializationErrorMessage, HttpStatusCode.InternalServerError);
 
-        return HttpResult<TResponse>.Success(data);
+        return HttpResult<TResponse>.Success(data, response.StatusCode);
+    }
+
+    // Returns an empty list for an empty, non-JSON or malformed body, so callers fall back to their generic message.
+    private static async Task<List<string>> ReadErrorsAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (!IsReadableJson(response.Content)) return [];
+
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync(ErrorBodyJsonContext.Default.JsonElement, cancellationToken);
+            return ExtractErrors(body);
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     // ReadFromJsonAsync throws for empty bodies, non-JSON types and unknown charsets, so check first.
@@ -303,11 +325,24 @@ public sealed class ApiClient : IApiClient
         }
     }
 
-    // Accepts "errors": ["..."] and the ValidationProblemDetails form "errors": {"Field": ["..."]}.
-    private static List<string> ExtractErrors(JsonElement? element)
+    // Accepts "errors": ["..."] and the ValidationProblemDetails form "errors": {"Field": ["..."]}, matching the
+    // property name case-insensitively.
+    private static List<string> ExtractErrors(JsonElement? body)
     {
         var errors = new List<string>();
-        if (element is not { } value) return errors;
+        if (body is not { ValueKind: JsonValueKind.Object } root) return errors;
+
+        JsonElement? errorsElement = null;
+        foreach (var property in root.EnumerateObject())
+        {
+            if (property.Name.Equals("errors", StringComparison.OrdinalIgnoreCase))
+            {
+                errorsElement = property.Value;
+                break;
+            }
+        }
+
+        if (errorsElement is not { } value) return errors;
 
         switch (value.ValueKind)
         {
@@ -345,19 +380,53 @@ public sealed class ApiClient : IApiClient
         return trimmedEndpoint;
     }
 
-    private string CreateRelativeEndpoint<TQuery>(string endpoint, TQuery query)
+    // The runtime type, not TQuery: callers often pass an anonymous object typed as object.
+    private static List<KeyValuePair<string, string?>> ReflectQueryParameters(object query)
     {
-        var uriQuery = new Dictionary<string, string?>();
-        var queryProperties = typeof(TQuery).GetProperties();
-        for (var i = 0; i < queryProperties.Length; i++)
+        var parameters = new List<KeyValuePair<string, string?>>();
+        foreach (var property in query.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            var property = queryProperties[i];
-            if (property.GetValue(query) != null)
-                uriQuery.Add(property.Name, property.GetValue(query)?.ToString() ?? string.Empty);
+            if (property.GetMethod is not { IsPublic: true } || property.GetIndexParameters().Length > 0) continue;
+
+            string name = property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? property.Name;
+            parameters.Add(new(name, FormatQueryValue(property.GetValue(query))));
         }
 
-        endpoint = CreateRelativeEndpoint(endpoint);
+        return parameters;
+    }
 
-        return QueryHelpers.AddQueryString(endpoint, uriQuery);
+    // ISO 8601 for dates and times: the invariant default ("12/09/2026 10:00:00") is ambiguous for servers.
+    private static string? FormatQueryValue(object? value) => value switch
+    {
+        null => null,
+        DateTime dateTime => dateTime.ToString("O", CultureInfo.InvariantCulture),
+        DateTimeOffset dateTimeOffset => dateTimeOffset.ToString("O", CultureInfo.InvariantCulture),
+        DateOnly date => date.ToString("O", CultureInfo.InvariantCulture),
+        TimeOnly time => time.ToString("O", CultureInfo.InvariantCulture),
+        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? string.Empty
+    };
+
+    // The query goes before any fragment, since everything after '#' is never sent to the server.
+    private static string AppendQueryString(string endpoint, IEnumerable<KeyValuePair<string, string?>> query)
+    {
+        int fragmentIndex = endpoint.IndexOf('#');
+        string path = fragmentIndex == -1 ? endpoint : endpoint[..fragmentIndex];
+        string fragment = fragmentIndex == -1 ? string.Empty : endpoint[fragmentIndex..];
+
+        var builder = new StringBuilder(path);
+        bool hasQuery = path.Contains('?');
+        foreach (var (key, value) in query)
+        {
+            if (value == null) continue;
+
+            builder.Append(hasQuery ? '&' : '?')
+                .Append(Uri.EscapeDataString(key))
+                .Append('=')
+                .Append(Uri.EscapeDataString(value));
+            hasQuery = true;
+        }
+
+        return builder.Append(fragment).ToString();
     }
 }

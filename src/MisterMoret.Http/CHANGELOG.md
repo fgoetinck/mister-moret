@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0-beta.14] - 2026-12-10
+
 ### Added
 - `GetAsync<TResponse>(endpoint, IEnumerable<KeyValuePair<string, string?>> query)`: query parameters as key-value pairs, sent with names and values as given (URL-escaped), skipping `null` values. It doesn't use reflection, so it is safe for trimmed and AOT builds.
 - `GetAsync<TResponse, TQuery>` takes a parameter's name from `[JsonPropertyName]` when the property has one.

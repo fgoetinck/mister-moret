@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `errors` member of error bodies is now read without reflection, independently of the client's `JsonSerializerOptions`, so error bodies keep working with a source-generated resolver that only knows the consumer's own types.
 - `ApiClientFactory`'s public constructor now also takes `IOptionsMonitor<ApiClientOptions>`. Only code that constructs the factory by hand is affected; `AddApiClient` registers it as before.
 - Successful results now carry the server's status code (e.g. 201 Created or 204 No Content) instead of always 200 OK, for every method. Code that checks `Code == HttpStatusCode.OK` on a success should check `IsSuccess` instead.
+- When a success response body is malformed JSON or doesn't match `TResponse`, `Errors` now contains only "Failed to deserialize data." (status 500). The `JsonException` message is no longer added, because it exposed internal parser details (JSON paths, type names, positions) to anything that displays `Errors`.
 
 ### Fixed
 - `PostAsync<TRequest>`, `PutAsync<TRequest>`, `PatchAsync<TRequest>` and `DeleteAsync` (the overloads without a response body) now return the `errors` from the server's JSON error body, as the overloads with a response body already did, instead of always the generic message.

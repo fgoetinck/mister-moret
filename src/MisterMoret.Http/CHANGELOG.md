@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0-beta.15] - 2026-12-14
+
 ### Added
 - `IAccessTokenProvider.RemoveAccessToken(string clientName)` and `RemoveAccessToken()` remove the token for a named client or the global token, and return whether one was removed. Afterwards `GetAccessToken` returns `null` and `AuthenticationHandler` sends no `Authorization` header. `AccessTokenProvider` implements both atomically: when several threads remove the same token, exactly one gets `true`.
 

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0-beta.15] - 2026-12-14
+
+### Added
+- `IAccessTokenProvider.RemoveAccessToken(string clientName)` and `RemoveAccessToken()` remove the token for a named client or the global token, and return whether one was removed. Afterwards `GetAccessToken` returns `null` and `AuthenticationHandler` sends no `Authorization` header. `AccessTokenProvider` implements both atomically: when several threads remove the same token, exactly one gets `true`.
+
+### Changed
+- **Breaking for custom providers:** `IAccessTokenProvider` has two new members (`RemoveAccessToken`), so custom implementations must add them. They are not default interface members, because a default can't reach the provider's storage.
+- `AccessTokenProvider.SetAccessToken` now throws `ArgumentException` for a `null`, empty or whitespace token. Code that cleared a token with `SetAccessToken(name, string.Empty)` must call `RemoveAccessToken(name)` instead.
+- `AccessTokenProvider.GetAccessToken`, `SetAccessToken` and `RemoveAccessToken` throw `ArgumentException` for a `null`, empty or whitespace client name. Before, `null` threw from the internal dictionary and an empty or whitespace name was accepted.
+- Documented that `AuthenticationHandler` sends no `Authorization` header when the provider returns a `null`, empty or whitespace token (the behaviour itself is unchanged).
+
 ## [1.0.0-beta.14] - 2026-12-10
 
 ### Added

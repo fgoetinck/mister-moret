@@ -13,8 +13,10 @@ namespace MisterMoret.Http.Authentication;
 /// <remarks>
 /// When constructed with a client name, the token is looked up by that name via
 /// <see cref="IAccessTokenProvider.GetAccessToken(string)"/>. When constructed without a name, the global default
-/// token is used via <see cref="IAccessTokenProvider.GetAccessToken()"/>. If no token is available for the
-/// configured lookup, the request is forwarded without an <c>Authorization</c> header.
+/// token is used via <see cref="IAccessTokenProvider.GetAccessToken()"/>. If the lookup returns no usable token
+/// (<see langword="null"/>, empty, or whitespace, for example after
+/// <see cref="IAccessTokenProvider.RemoveAccessToken(string)"/>), the request is forwarded without an
+/// <c>Authorization</c> header. This also applies to custom providers that return an empty string.
 /// </remarks>
 public class AuthenticationHandler : DelegatingHandler
 {
@@ -67,8 +69,8 @@ public class AuthenticationHandler : DelegatingHandler
     }
 
     /// <summary>
-    /// Retrieves the applicable access token and, when one is available, sets the <c>Authorization</c> header
-    /// on <paramref name="request"/> before forwarding it to the next handler in the pipeline.
+    /// Retrieves the applicable access token and, when it is not <see langword="null"/>, empty, or whitespace, sets the
+    /// <c>Authorization</c> header on <paramref name="request"/> before forwarding it to the next handler in the pipeline.
     /// </summary>
     /// <param name="request">The outgoing HTTP request message to authenticate.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation of the send operation.</param>

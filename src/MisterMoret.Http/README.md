@@ -268,10 +268,21 @@ public class AuthService
         // Or globally, for clients registered without a name
         _tokenProvider.SetAccessToken(token);
     }
+
+    public void SignOut()
+    {
+        // Returns true if a token was removed, false if there was none
+        _tokenProvider.RemoveAccessToken("MyService");
+
+        // Or the global token
+        _tokenProvider.RemoveAccessToken();
+    }
 }
 ```
 
-The `AuthenticationHandler` automatically reads the token and attaches it as an `Authorization` header on every outgoing request for that client.
+The `AuthenticationHandler` automatically reads the token and attaches it as an `Authorization` header on every outgoing request for that client. When there is no token (never set, or removed), the request is sent without an `Authorization` header.
+
+`SetAccessToken` rejects a `null`, empty or whitespace token with an `ArgumentException`: use `RemoveAccessToken` to clear a token. A `null`, empty or whitespace client name is rejected by every method. For custom providers that return an empty or whitespace token, the handler also sends no `Authorization` header.
 
 #### Built-in `AccessTokenProvider` — intended use cases
 
@@ -307,6 +318,10 @@ public class UserAccessTokenProvider : IAccessTokenProvider
 
     public void SetAccessToken(string accessToken) { }
     public void SetAccessToken(string clientName, string accessToken) { }
+
+    // The token lives in the authentication cookie; signing out removes it there.
+    public bool RemoveAccessToken() => false;
+    public bool RemoveAccessToken(string clientName) => false;
 }
 ```
 

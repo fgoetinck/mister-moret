@@ -16,6 +16,7 @@ First off, thank you for considering contributing to **MisterMoret**! It's peopl
   - [🐛 Reporting Bugs](#-reporting-bugs)
   - [💡 Suggesting Enhancements](#-suggesting-enhancements)
 - [🛠️ Pull Requests](#️-pull-requests)
+- [📦 Releasing](#-releasing)
 - [🚀 Development Setup](#-development-setup)
 - [⚖️ License](#️-license)
 - [👤 Author](#-author)
@@ -68,6 +69,20 @@ By participating in this project, you are expected to uphold standard profession
 6. **Open a Pull Request**:
    - `feature/*` and `fix/*` branches → open against `dev`.
    - `hotfix/*` branches → open against `main`. These trigger an immediate NuGet publish and require a version bump. After merging, backmerge `main` into `dev`.
+
+## 📦 Releasing
+
+Releases are done by the maintainer. Each package has its own version.
+
+1. Create `release/<package>-<version>` from `dev`, for example `release/http-1.0.0-beta.16`.
+2. For every package that changed, set the new version in three places in `src/MisterMoret.<Package>/`:
+   - `<Version>` in the `.csproj`;
+   - `CHANGELOG.md`: move the entries under `[Unreleased]` to `## [<version>] - <yyyy-mm-dd>`;
+   - `README.md`: the `dotnet add package` command.
+3. When Results changed and Http or Try needs the new version, release that package too.
+4. Open a pull request against `main` and merge it with **Create a merge commit**. The publish workflow looks for `/release/` or `/hotfix/` in the merge commit message, so a squash merge publishes nothing.
+5. Approve the `nuget` environment. The packages go to NuGet.org, and the website is rebuilt with the new versions.
+6. Merge `main` back into `dev` with a pull request, also with a merge commit.
 
 ## 🚀 Development Setup
 
